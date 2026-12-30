@@ -12,7 +12,8 @@ import numpy as np
 import pandas as pd
 
 from ko_judge import data as kd
-from ko_judge.metrics import chance_off_by_half, pair_agreement
+from ko_judge.metrics import chance_off_by_half, judge_vs_annotators, pair_agreement
+from ko_judge.parsing import SCORES
 from ko_judge.ranking import bootstrap_ranking, min_n_for, model_means, tau
 from ko_judge.splits import make_plan, summary
 
@@ -83,6 +84,9 @@ def build(data_dir: Path = kd.DATA_DIR) -> dict:
             "abs_diff_score1_score2": _counts(diff),
         },
         "human_human": pair_agreement(pw.score1, pw.score2),
+        "constant_judges": {
+            str(k): judge_vs_annotators([k] * len(pw), pw.score1, pw.score2) for k in SCORES
+        },
         "human_raw": {
             "rows": len(raw),
             "instructions": int(raw.instruction.nunique()),
@@ -176,6 +180,16 @@ def render(p: dict) -> str:
         f"원 주석 파일(두 번째 점수가 있는 {raw['rows_with_second_score']:,}행): 완전 일치 {_pct(raw['exact'])}, "
         f"1점 이내 {_pct(raw['within_1'])}, 2점 이상 차이 {_pct(raw['diff_ge_2'])}. "
         f"pointwise 2,506행은 원 주석에서 `healthy?` 표시가 없는 {raw['unflagged_rows']:,}행과 같다.",
+        "",
+        "늘 같은 점수를 주는 판정과 평가자 개인 점수의 일치(각 평가자와 따로 비교해 평균). "
+        "점수가 변하지 않아 피어슨 r은 정의되지 않는다.",
+        "",
+        "| 항상 주는 점수 | 완전 일치 | 1점 이내 |",
+        "|---:|---:|---:|",
+        *(
+            f"| {k} | {_pct(c['exact'])} | {_pct(c['within_1'])} |"
+            for k, c in p["constant_judges"].items()
+        ),
         "",
         "## 우연 기준선 (off-by-0.5)",
         "",
