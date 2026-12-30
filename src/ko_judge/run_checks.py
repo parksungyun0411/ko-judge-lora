@@ -7,6 +7,9 @@
 - outputs/lora/kanana-1.5-2.1b/fold*_seed*/train_summary.json: 학습 손실·시간
 - docs/kaggle_t4/vllm_*_f0.log: 부하 측정한 fold 0 서버의 vLLM 로그 발췌
 - reports/metrics/*.json: 모델별 판정 평균(보류 모델 쌍 비교)
+
+question_bootstrap은 순위 τ와 AWQ·병합 차이의 질문 표본 구간이다. 시드 3개의 최소~최대는 학습
+시드에 따른 변동이고, 질문 87개를 다른 87개로 뽑았을 때의 변동은 이 구간으로 본다.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import kendalltau
 
 from ko_judge import data as kd
 from ko_judge.predict import PRED_DIR
@@ -28,6 +32,7 @@ MODEL = "kanana-1.5-2.1b"
 ADAPTER = {s: f"lora_{MODEL}_fp16_s{s}" for s in (0, 1, 2)}
 MERGED = f"lora_{MODEL}_merged_s0"
 AWQ = f"lora_{MODEL}_awq_s0"
+ZEROSHOT = f"zeroshot_{MODEL}"
 LORA_DIR = Path("outputs/lora") / MODEL
 VLLM_LOGS = {
     "merged": Path("docs/kaggle_t4/vllm_merged_f0.log"),
@@ -35,6 +40,8 @@ VLLM_LOGS = {
 }
 METRICS_DIR = Path("reports/metrics")
 OUT = Path("reports/run_checks.json")
+N_BOOT = 1000
+BOOT_SEED = 0
 
 
 def load_fold(tag: str, fold: int, pred_dir: Path = PRED_DIR) -> pd.Series:
@@ -55,14 +62,15 @@ def same_rate_by_fold(tag_a: str, tag_b: str, pred_dir: Path = PRED_DIR) -> dict
     return out
 
 
+def load_pointwise_scores(tag: str, pred_dir: Path = PRED_DIR) -> pd.Series:
+    """row_id → 정수 점수 (pointwise 2,506행, 형식 실패는 NaN)."""
+    s = pd.concat([load_fold(tag, k, pred_dir) for k in range(5)])
+    return s.loc["pointwise"].sort_index()
+
+
 def awq_vs_merged(pw: pd.DataFrame, pred_dir: Path = PRED_DIR) -> dict:
     """pointwise 2,506행에서 AWQ와 병합 모델의 정수 점수 차이."""
-
-    def pointwise(tag):
-        s = pd.concat([load_fold(tag, k, pred_dir) for k in range(5)])
-        return s.loc["pointwise"].sort_index()
-
-    m, a = pointwise(MERGED), pointwise(AWQ)
+    m, a = load_pointwise_scores(MERGED, pred_dir), load_pointwise_scores(AWQ, pred_dir)
     df = pw.set_index("row_id").loc[m.index, ["model", "final_score"]].assign(merged=m, awq=a)
     drop = df.groupby("model")[["merged", "awq"]].mean().pipe(lambda g: g.merged - g.awq)
     return {
@@ -76,6 +84,77 @@ def awq_vs_merged(pw: pd.DataFrame, pred_dir: Path = PRED_DIR) -> dict:
         "models_same": int((drop == 0).sum()),
         "models_higher": int((drop < 0).sum()),
         "model_drop_range": [float(drop.min()), float(drop.max())],
+    }
+
+
+def question_draws(n_questions: int, n_boot: int, seed: int) -> np.ndarray:
+    """(n_boot + 1) × 질문 수: 질문마다 뽑힌 횟수. 0행은 원래 표본(모두 1번)이다."""
+    picks = np.random.default_rng(seed).integers(0, n_questions, size=(n_boot, n_questions))
+    counts = [np.bincount(p, minlength=n_questions) for p in picks]
+    return np.vstack([np.ones(n_questions, dtype=int), *counts])
+
+
+def bootstrap_stats(
+    pw: pd.DataFrame, score: pd.Series, holdout: tuple[str, ...], draws: np.ndarray
+) -> dict[str, np.ndarray]:
+    """표본(draws의 행)마다 정확도·평균 점수·순위 τ. 뽑힌 질문의 모든 응답을 쓴다.
+
+    사람 순위도 같은 표본에서 다시 매긴다. 형식 실패 행은 evaluate와 같이 판정 쪽에서만 뺀다.
+    """
+    df = pw[["instruction", "model", "final_score"]].assign(
+        score=pw.row_id.map(score).astype(float)
+    )
+    df["hit"] = ((df.score - df.final_score).abs() < 1).where(df.score.notna())
+
+    def table(col: str, how: str) -> pd.DataFrame:  # 질문 × 모델
+        t = df.pivot_table(index="instruction", columns="model", values=col, aggfunc=how)
+        return t.reindex(columns=sorted(df.model.unique())).fillna(0)
+
+    human = (draws @ table("final_score", "sum")) / (draws @ table("final_score", "count"))
+    total, count = draws @ table("score", "sum"), draws @ table("score", "count")
+    judge = total / count
+    held = judge.columns.isin(holdout)
+
+    def taus(cols) -> np.ndarray:
+        pairs = zip(judge.values[:, cols], human.values[:, cols], strict=True)
+        return np.array([kendalltau(j, h).statistic for j, h in pairs])
+
+    return {
+        "accuracy": ((draws @ table("hit", "sum")).sum(axis=1) / count.sum(axis=1)).values,
+        "mean_score": (total.sum(axis=1) / count.sum(axis=1)).values,
+        "tau_all": taus(np.ones_like(held)),
+        "tau_holdout": taus(held),
+    }
+
+
+def interval(values: np.ndarray) -> dict:
+    """0번째는 원래 표본의 값, 나머지는 부트스트랩 값 → 추정값과 95% 백분위 구간."""
+    lo, hi = np.quantile(values[1:], [0.025, 0.975])
+    return {"value": float(values[0]), "ci95": [float(lo), float(hi)]}
+
+
+def question_bootstrap(
+    pw: pd.DataFrame, pred_dir: Path = PRED_DIR, n_boot: int = N_BOOT, seed: int = BOOT_SEED
+) -> dict:
+    """질문 단위 부트스트랩 구간. 모든 판정이 같은 표본을 쓰므로 AWQ - 병합은 짝지은 차이다.
+
+    학습 시드, 보류 모델 8개, fold 분할은 고정하므로 그 변동은 구간에 들어가지 않는다.
+    """
+    holdout = make_plan(pw).holdout_models
+    draws = question_draws(pw.instruction.nunique(), n_boot, seed)
+    stats = {
+        tag: bootstrap_stats(pw, load_pointwise_scores(tag, pred_dir), holdout, draws)
+        for tag in (ZEROSHOT, *ADAPTER.values(), MERGED, AWQ)
+    }
+    keys = list(stats[AWQ])
+    seeds = [stats[t] for t in ADAPTER.values()]
+    return {
+        "n_questions": draws.shape[1],
+        "n_boot": n_boot,
+        "seed": seed,
+        "judges": {t: {k: interval(v) for k, v in s.items()} for t, s in stats.items()},
+        "adapter_seed_mean": {k: interval(np.mean([s[k] for s in seeds], axis=0)) for k in keys},
+        "awq_minus_merged": {k: interval(stats[AWQ][k] - stats[MERGED][k]) for k in keys},
     }
 
 
@@ -134,6 +213,7 @@ def collect() -> dict:
         "adapter_seed_pairs": seed_pairs,
         "awq_vs_merged_by_fold": same_rate_by_fold(AWQ, MERGED),
         "awq_vs_merged": awq_vs_merged(pw),
+        "question_bootstrap": question_bootstrap(pw),
         "holdout_discordant_pairs": {t: holdout_discordant_pairs(pw, t) for t in (MERGED, AWQ)},
         "train": train_summaries(),
         "vllm_f0": {k: vllm_log(p) for k, p in VLLM_LOGS.items()},

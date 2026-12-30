@@ -3,12 +3,15 @@
 import json
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 from conftest import needs_data
 
 from ko_judge import data as kd
 from ko_judge import run_checks
 from ko_judge.evaluate import evaluate, load_predictions
+from ko_judge.ranking import model_means, tau
 from ko_judge.splits import make_plan
 
 TAGS = sorted(p.name for p in Path("outputs/predictions").iterdir())
@@ -57,6 +60,38 @@ def test_same_rate_by_fold(tmp_path):
     assert out[0] == {"n": 4, "same": 0.75}
 
 
+def test_question_draws_keep_original_sample_first():
+    d = run_checks.question_draws(20, 5, seed=0)
+    assert d.shape == (6, 20) and (d[0] == 1).all()
+    assert (d.sum(axis=1) == 20).all() and (d[1:] != 1).any()
+    assert (d == run_checks.question_draws(20, 5, seed=0)).all()
+
+
+def test_bootstrap_stats_match_repeated_questions(pw):
+    """가중 합으로 낸 값이 뽑힌 질문의 행을 실제로 되풀이해 이어 붙인 표본의 값과 같다."""
+    score = pd.Series(pw.score1.astype(float).values, index=pw.row_id)
+    score.iloc[::17] = np.nan  # 형식 실패
+    holdout = tuple(sorted(pw.model.unique())[::2])
+    draws = run_checks.question_draws(pw.instruction.nunique(), 5, seed=1)
+    got = run_checks.bootstrap_stats(pw, score, holdout, draws)
+    df = pw.assign(score=score.values)
+    groups = [g for _, g in df.groupby("instruction")]
+    for i, d in enumerate(draws):
+        sample = pd.concat([g for g, n in zip(groups, d, strict=True) for _ in range(n)])
+        ok = sample[sample.score.notna()]
+        judge, human = model_means(ok, "score"), model_means(sample, "final_score")
+        held = list(holdout)
+        assert got["accuracy"][i] == pytest.approx(((ok.score - ok.final_score).abs() < 1).mean())
+        assert got["mean_score"][i] == pytest.approx(ok.score.mean())
+        assert got["tau_all"][i] == pytest.approx(tau(judge, human))
+        assert got["tau_holdout"][i] == pytest.approx(tau(judge[held], human[held]))
+
+
+def test_interval_uses_first_value_as_estimate():
+    out = run_checks.interval(np.array([9.0, *range(101)]))
+    assert out == {"value": 9.0, "ci95": [2.5, 97.5]}
+
+
 def test_predictions_have_no_text():
     """예측 파일에는 점수만 있다. 응답·피드백 본문은 저장소에 넣지 않는다."""
     allowed = {"kind", "id", "score", "expected", "dist", "attempts"}
@@ -82,3 +117,16 @@ def test_run_checks_matches_committed_report():
     got = json.loads(json.dumps(run_checks.collect()))
     want = json.loads(run_checks.OUT.read_text())
     assert _flat(got) == pytest.approx(_flat(want))
+
+
+@needs_data
+def test_bootstrap_estimates_match_metrics():
+    """구간 옆의 추정값이 reports/metrics의 정확도·순위 τ와 같다."""
+    boot = json.loads(run_checks.OUT.read_text())["question_bootstrap"]
+    for tag, got in boot["judges"].items():
+        want = json.loads((Path("reports/metrics") / f"{tag}.json").read_text())
+        assert got["accuracy"]["value"] == pytest.approx(want["agreement"]["all"]["paper_acc"])
+        for key in ("tau_all", "tau_holdout"):
+            assert got[key]["value"] == pytest.approx(want["ranking"][key])
+            lo, hi = got[key]["ci95"]
+            assert lo <= hi

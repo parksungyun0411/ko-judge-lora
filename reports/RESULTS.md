@@ -4,6 +4,8 @@
 
 판정 지표는 모두 정수 판정 기준이다(제로샷은 `[RESULT]` 정수, LoRA는 점수 분포의 argmax). LoRA의 기댓값(연속 점수) 지표는 reports/metrics/*.json의 `expected`에 따로 있다.
 
+괄호는 시드 범위(최소~최대, 시드 수)이며 질문 표본 구간은 아니다. 질문 표본 구간은 reports/run_checks.json의 `question_bootstrap`에 있다.
+
 GPU: Tesla T4 · 요금 $0.1069/h
 
 요금 근거: Colab 종량제 100 컴퓨팅 단위 9.99달러(2026-10-15 조회) × T4 세션 소비율 1.07단위/h(2026-10-15 colab usage 실측). 측정은 Kaggle 무료 T4에서 했다
