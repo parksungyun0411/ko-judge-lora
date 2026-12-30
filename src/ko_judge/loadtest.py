@@ -1,7 +1,8 @@
 """vLLM 서버 부하 측정: 동시 요청 수를 고정하고 판정 건/s와 지연 분위수를 잰다.
 
 요청 하나 = pointwise 응답 하나에 대한 점수만 판정(max_tokens 1). 처음 --warmup건은 집계에서 뺀다.
-판정 프롬프트가 평균 2천 토큰대라 처리량은 대부분 prefill이 정한다.
+프롬프트가 평균 1,875토큰(kanana 토크나이저)이고 출력은 1토큰이라 처리 시간 대부분이
+prefill일 것으로 보지만, prefill과 decode 시간을 따로 재지는 않는다.
 
   python -m ko_judge.loadtest --served qwen3-4b-awq-f0 --tag lora_qwen3-4b_awq --concurrency 32
 """
