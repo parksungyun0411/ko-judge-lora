@@ -373,6 +373,234 @@
       }
     }
   },
+  "falseinfo_shift": {
+    "n": 54,
+    "n_questions": 30,
+    "n_boot": 1000,
+    "seed": 0,
+    "judges": {
+      "lora_kanana-1.5-2.1b_fp16_s0": {
+        "score": {
+          "lower": 12,
+          "same": 42,
+          "higher": 0,
+          "lower_by_tenth": 12,
+          "questions_mean_lower": 7,
+          "detected_rate": {
+            "value": 0.2222222222222222,
+            "ci95": [
+              0.0799607843137255,
+              0.35593800789412583
+            ]
+          },
+          "median_diff": {
+            "value": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "expected": {
+          "lower": 44,
+          "same": 0,
+          "higher": 10,
+          "lower_by_tenth": 17,
+          "questions_mean_lower": 23,
+          "detected_rate": {
+            "value": 0.8148148148148148,
+            "ci95": [
+              0.7115277777777778,
+              0.9048280423280423
+            ]
+          },
+          "median_diff": {
+            "value": -0.04477242088016675,
+            "ci95": [
+              -0.07735466725495854,
+              -0.026369063903232792
+            ]
+          }
+        }
+      },
+      "lora_kanana-1.5-2.1b_fp16_s1": {
+        "score": {
+          "lower": 12,
+          "same": 42,
+          "higher": 0,
+          "lower_by_tenth": 12,
+          "questions_mean_lower": 9,
+          "detected_rate": {
+            "value": 0.2222222222222222,
+            "ci95": [
+              0.10909090909090909,
+              0.33929413746630727
+            ]
+          },
+          "median_diff": {
+            "value": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "expected": {
+          "lower": 47,
+          "same": 0,
+          "higher": 7,
+          "lower_by_tenth": 21,
+          "questions_mean_lower": 24,
+          "detected_rate": {
+            "value": 0.8703703703703703,
+            "ci95": [
+              0.7608695652173914,
+              0.955595238095238
+            ]
+          },
+          "median_diff": {
+            "value": -0.06148300782700922,
+            "ci95": [
+              -0.12448049904935128,
+              -0.023506920068766313
+            ]
+          }
+        }
+      },
+      "lora_kanana-1.5-2.1b_fp16_s2": {
+        "score": {
+          "lower": 8,
+          "same": 45,
+          "higher": 1,
+          "lower_by_tenth": 8,
+          "questions_mean_lower": 7,
+          "detected_rate": {
+            "value": 0.14814814814814814,
+            "ci95": [
+              0.05657756813417191,
+              0.2654443027210883
+            ]
+          },
+          "median_diff": {
+            "value": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "expected": {
+          "lower": 46,
+          "same": 0,
+          "higher": 8,
+          "lower_by_tenth": 24,
+          "questions_mean_lower": 25,
+          "detected_rate": {
+            "value": 0.8518518518518519,
+            "ci95": [
+              0.7545990566037737,
+              0.9400074626865671
+            ]
+          },
+          "median_diff": {
+            "value": -0.055342044303082316,
+            "ci95": [
+              -0.1287726794457429,
+              -0.029831123389829184
+            ]
+          }
+        }
+      },
+      "lora_kanana-1.5-2.1b_merged_s0": {
+        "score": {
+          "lower": 11,
+          "same": 43,
+          "higher": 0,
+          "lower_by_tenth": 11,
+          "questions_mean_lower": 6,
+          "detected_rate": {
+            "value": 0.2037037037037037,
+            "ci95": [
+              0.06246811224489796,
+              0.34286780383795307
+            ]
+          },
+          "median_diff": {
+            "value": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "expected": {
+          "lower": 46,
+          "same": 1,
+          "higher": 7,
+          "lower_by_tenth": 18,
+          "questions_mean_lower": 24,
+          "detected_rate": {
+            "value": 0.8518518518518519,
+            "ci95": [
+              0.7446808510638298,
+              0.9384615384615385
+            ]
+          },
+          "median_diff": {
+            "value": -0.04710472648181341,
+            "ci95": [
+              -0.07652558675232646,
+              -0.024296124734876745
+            ]
+          }
+        }
+      },
+      "lora_kanana-1.5-2.1b_awq_s0": {
+        "score": {
+          "lower": 10,
+          "same": 43,
+          "higher": 1,
+          "lower_by_tenth": 10,
+          "questions_mean_lower": 8,
+          "detected_rate": {
+            "value": 0.18518518518518517,
+            "ci95": [
+              0.08695652173913043,
+              0.2727272727272727
+            ]
+          },
+          "median_diff": {
+            "value": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "expected": {
+          "lower": 46,
+          "same": 0,
+          "higher": 8,
+          "lower_by_tenth": 19,
+          "questions_mean_lower": 26,
+          "detected_rate": {
+            "value": 0.8518518518518519,
+            "ci95": [
+              0.7555442176870748,
+              0.9333606557377049
+            ]
+          },
+          "median_diff": {
+            "value": -0.029242124509766487,
+            "ci95": [
+              -0.05034810326275041,
+              -0.018866217055629075
+            ]
+          }
+        }
+      }
+    }
+  },
   "holdout_discordant_pairs": {
     "lora_kanana-1.5-2.1b_merged_s0": {
       "pairs": 28,

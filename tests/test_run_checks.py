@@ -87,6 +87,20 @@ def test_bootstrap_stats_match_repeated_questions(pw):
         assert got["tau_holdout"][i] == pytest.approx(tau(judge[held], human[held]))
 
 
+def test_shift_stats_hand_computed():
+    # 질문 0에 두 건, 질문 1에 두 건. draws는 원래 표본, 질문 0만 두 번, 질문 1만 두 번
+    diff = np.array([-0.3, -0.05, 0.0, 0.2])
+    draws = np.array([[1, 1], [2, 0], [0, 2]])
+    r = run_checks.shift_stats(diff, np.array([0, 0, 1, 1]), draws)
+    assert (r["lower"], r["same"], r["higher"], r["lower_by_tenth"]) == (2, 1, 1, 1)
+    assert r["questions_mean_lower"] == 1
+    # 표본별 감지율 1, 0과 중앙값 -0.175, 0.1의 2.5·97.5 백분위
+    assert r["detected_rate"]["value"] == 0.5
+    assert r["detected_rate"]["ci95"] == pytest.approx([0.025, 0.975])
+    assert r["median_diff"]["value"] == pytest.approx(-0.025)
+    assert r["median_diff"]["ci95"] == pytest.approx([-0.175 + 0.025 * 0.275, 0.1 - 0.025 * 0.275])
+
+
 def test_interval_uses_first_value_as_estimate():
     out = run_checks.interval(np.array([9.0, *range(101)]))
     assert out == {"value": 9.0, "ci95": [2.5, 97.5]}
@@ -130,3 +144,16 @@ def test_bootstrap_estimates_match_metrics():
             assert got[key]["value"] == pytest.approx(want["ranking"][key])
             lo, hi = got[key]["ci95"]
             assert lo <= hi
+
+
+@needs_data
+def test_falseinfo_shift_matches_metrics():
+    """정수 점수와 기댓값 감지율이 reports/metrics와 같다."""
+    shift = json.loads(run_checks.OUT.read_text())["falseinfo_shift"]
+    for tag, got in shift["judges"].items():
+        want = json.loads((Path("reports/metrics") / f"{tag}.json").read_text())
+        for col, part in (("score", want), ("expected", want["expected"])):
+            g, w = got[col], part["falseinfo"]
+            assert g["lower"] + g["same"] + g["higher"] == shift["n"] == w["scored"]
+            assert g["detected_rate"]["value"] == pytest.approx(w["detected_rate"])
+            assert g["same"] / shift["n"] == pytest.approx(w["tie_rate"])

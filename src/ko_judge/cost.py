@@ -148,7 +148,9 @@ def main() -> None:
         "# 결과\n\n`make report`가 reports/metrics·reports/throughput에서 생성한다. "
         "손으로 고치지 않는다.\n\n"
         "판정 지표는 모두 정수 판정 기준이다(제로샷은 `[RESULT]` 정수, LoRA는 점수 분포의 argmax). "
-        "LoRA의 기댓값(연속 점수) 지표는 reports/metrics/*.json의 `expected`에 따로 있다.\n\n"
+        "LoRA의 기댓값(연속 점수) 지표는 reports/metrics/*.json의 `expected`에 따로 있다. "
+        "거짓 정보 감지율은 정수와 기댓값의 결과가 크게 달라 reports/run_checks.json의 "
+        "`falseinfo_shift`에 나란히 두었다.\n\n"
         "괄호는 시드 범위(최소~최대, 시드 수)이며 질문 표본 구간은 아니다. "
         "질문 표본 구간은 reports/run_checks.json의 `question_bootstrap`에 있다.\n\n"
     )

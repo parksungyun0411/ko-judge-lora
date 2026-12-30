@@ -10,6 +10,7 @@
 
 question_bootstrap은 순위 τ와 AWQ·병합 차이의 질문 표본 구간이다. 시드 3개의 최소~최대는 학습
 시드에 따른 변동이고, 질문 87개를 다른 87개로 뽑았을 때의 변동은 이 구간으로 본다.
+falseinfo_shift는 거짓 정보를 넣었을 때 점수가 내려간 건수와 폭을 정수 점수와 기댓값으로 잰다.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import pandas as pd
 from scipy.stats import kendalltau
 
 from ko_judge import data as kd
-from ko_judge.predict import PRED_DIR
+from ko_judge.predict import PRED_DIR, falseinfo_items
 from ko_judge.ranking import model_means
 from ko_judge.splits import make_plan
 
@@ -44,11 +45,11 @@ N_BOOT = 1000
 BOOT_SEED = 0
 
 
-def load_fold(tag: str, fold: int, pred_dir: Path = PRED_DIR) -> pd.Series:
-    """(kind, id) → 정수 점수. 거짓 정보 응답 행도 들어 있다."""
+def load_fold(tag: str, fold: int, pred_dir: Path = PRED_DIR, col: str = "score") -> pd.Series:
+    """(kind, id) → 정수 점수(col="expected"면 기댓값). 거짓 정보 응답 행도 들어 있다."""
     with (pred_dir / tag / f"fold{fold}.jsonl").open(encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
-    return pd.DataFrame(rows).set_index(["kind", "id"])["score"]
+    return pd.DataFrame(rows).set_index(["kind", "id"])[col]
 
 
 def same_rate_by_fold(tag_a: str, tag_b: str, pred_dir: Path = PRED_DIR) -> dict[int, dict]:
@@ -158,6 +159,52 @@ def question_bootstrap(
     }
 
 
+def shift_stats(diff: np.ndarray, question: np.ndarray, draws: np.ndarray) -> dict:
+    """점수 차이(거짓 정보를 넣은 응답 - 원래 응답)의 방향과 크기.
+
+    한 질문에서 여러 건이 나와 서로 독립이 아니므로 구간은 질문을 복원추출해 낸다. question은 행마다
+    질문 번호(draws의 열)다. 감지는 evaluate와 같이 점수가 낮아진 것이고, 동점은 감지가 아니다.
+    """
+    samples = [np.repeat(diff, d[question]) for d in draws]
+    return {
+        "lower": int((diff < 0).sum()),
+        "same": int((diff == 0).sum()),
+        "higher": int((diff > 0).sum()),
+        "lower_by_tenth": int((diff <= -0.1).sum()),
+        "questions_mean_lower": int((pd.Series(diff).groupby(question).mean() < 0).sum()),
+        "detected_rate": interval(np.array([(s < 0).mean() for s in samples])),
+        "median_diff": interval(np.array([np.median(s) for s in samples])),
+    }
+
+
+def falseinfo_shift(
+    pw: pd.DataFrame, pred_dir: Path = PRED_DIR, n_boot: int = N_BOOT, seed: int = BOOT_SEED
+) -> dict:
+    """같은 판정을 정수 점수(score)와 점수 분포의 기댓값(expected)으로 비교한다.
+
+    기댓값은 동점이 거의 없어 차이를 구분하지 못하는 판정도 감지율이 0.5 근처다.
+    제로샷은 기댓값이 없어 뺀다.
+    """
+    items = falseinfo_items(pw)
+    question = pd.factorize(items.instruction)[0]
+    draws = question_draws(question.max() + 1, n_boot, seed)
+    judges = {}
+    for tag in (*ADAPTER.values(), MERGED, AWQ):
+        judges[tag] = {}
+        for col in ("score", "expected"):
+            s = pd.concat([load_fold(tag, k, pred_dir, col) for k in range(5)]).astype(float)
+            corrupted = s.loc["falseinfo"].loc[items.false_id].to_numpy()
+            original = s.loc["pointwise"].loc[items.original_row_id].to_numpy()
+            judges[tag][col] = shift_stats(corrupted - original, question, draws)
+    return {
+        "n": len(items),
+        "n_questions": draws.shape[1],
+        "n_boot": n_boot,
+        "seed": seed,
+        "judges": judges,
+    }
+
+
 def holdout_discordant_pairs(pw: pd.DataFrame, tag: str, metrics_dir: Path = METRICS_DIR) -> dict:
     """보류 모델 쌍 중 판정 평균의 순서가 사람 평균과 반대인 쌍."""
     judge = json.loads((metrics_dir / f"{tag}.json").read_text())["ranking"]["judge_means"]
@@ -214,6 +261,7 @@ def collect() -> dict:
         "awq_vs_merged_by_fold": same_rate_by_fold(AWQ, MERGED),
         "awq_vs_merged": awq_vs_merged(pw),
         "question_bootstrap": question_bootstrap(pw),
+        "falseinfo_shift": falseinfo_shift(pw),
         "holdout_discordant_pairs": {t: holdout_discordant_pairs(pw, t) for t in (MERGED, AWQ)},
         "train": train_summaries(),
         "vllm_f0": {k: vllm_log(p) for k, p in VLLM_LOGS.items()},
