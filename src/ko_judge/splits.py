@@ -35,9 +35,6 @@ class SplitPlan:
     def test_mask(self, df: pd.DataFrame, fold: int) -> pd.Series:
         return df["instruction"].map(self.fold_of_instruction) == fold
 
-    def fold_of(self, instruction: str) -> int:
-        return self.fold_of_instruction[instruction]
-
 
 def assign_folds(instructions, n_folds: int = N_FOLDS, seed: int = SPLIT_SEED) -> dict[str, int]:
     uniq = sorted(set(instructions))
