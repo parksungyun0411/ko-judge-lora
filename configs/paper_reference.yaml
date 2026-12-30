@@ -2,7 +2,7 @@
 # Cannot Do", arXiv:2409.11239v2 (2024-10-02). 쪽 번호는 arXiv PDF 기준.
 source: https://arxiv.org/abs/2409.11239
 pointwise_table3_page5:
-  metric: "off-by-0.5 정확도(%), 피어슨 r — KUDGE Original pointwise"
+  metric: "off-by-0.5 정확도(%), 피어슨 r (KUDGE Original pointwise)"
   random_guess_acc: 30.86
   rows:
     GPT-4o: {acc: 61.26, pearson: 0.62}

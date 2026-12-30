@@ -3,6 +3,7 @@
   $/100만 건 = GPU $/h ÷ (건/s × 3600) × 1,000,000
 
 측정 파일이 없는 칸은 '측정 전'으로 둔다. 숫자를 지어내지 않는다.
+요청이 하나라도 실패한 부하 시험은 처리량·지연·비용 대신 실패 수를 적는다.
 report.yaml의 행에 `not_run: 사유`가 있으면 그 행은 '측정 안 함'으로 두고 사유를 표 아래에 적는다.
 
   python -m ko_judge.cost --gpu-usd-per-hour 0.69 --gpu-name "RTX 4090"
@@ -76,6 +77,10 @@ def build_rows(report_cfg: dict, reports_dir: Path, gpu_usd_per_hour: float | No
             if r.get("throughput")
             else None
         )
+        failed = None
+        if t and t.get("errors"):
+            failed = f"실패 {t['errors']}/{t['errors'] + t['completed']}건"
+            t = None
         ips = t.get("items_per_s") if t else None
         rows.append(
             {
@@ -89,6 +94,7 @@ def build_rows(report_cfg: dict, reports_dir: Path, gpu_usd_per_hour: float | No
                     else None
                 ),
                 "has_throughput_row": bool(r.get("throughput")),
+                "load_test_failed": failed,
             }
         )
     return rows
@@ -109,20 +115,17 @@ def render_markdown(
             reasons.setdefault(r["not_run"], []).append(r["name"])
             lines.append("| " + " | ".join([r["name"]] + [NOT_RUN] * (len(head) - 1)) + " |")
             continue
-        tp = r["has_throughput_row"]
-        lines.append(
-            "| "
-            + " | ".join(
-                [
-                    r["name"],
-                    *r["cells"],
-                    _fmt(r["items_per_s"], ".2f") if tp else "—",
-                    _fmt(r["p95_ms"], ".0f") if tp else "—",
-                    _fmt(r["usd_per_million"], ".2f") if tp else "—",
-                ]
-            )
-            + " |"
-        )
+        if r["load_test_failed"]:
+            speed = [r["load_test_failed"]] * 3
+        elif r["has_throughput_row"]:
+            speed = [
+                _fmt(r["items_per_s"], ".2f"),
+                _fmt(r["p95_ms"], ".0f"),
+                _fmt(r["usd_per_million"], ".2f"),
+            ]
+        else:
+            speed = ["-"] * 3
+        lines.append("| " + " | ".join([r["name"], *r["cells"], *speed]) + " |")
     if reasons:
         lines += ["", f"{NOT_RUN} 사유:", ""]
         lines += [f"- {', '.join(names)}: {reason}" for reason, names in reasons.items()]

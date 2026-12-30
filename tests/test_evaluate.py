@@ -165,3 +165,12 @@ def test_zero_shot_has_no_expected_block(setup):
     s = summarize_seeds([res, res])
     assert s["expected.pearson"] is None
     assert s["falseinfo.detected_rate"]["n_seeds"] == 2
+
+
+def test_missing_falseinfo_predictions_are_rejected(setup):
+    """거짓 정보 응답은 fold 파일의 끝에 있어 쓰다 끊기면 먼저 빠진다. 형식 실패가 아니다."""
+    pw, plan, fi = setup
+    preds = [{"kind": "pointwise", "id": r, "score": 3, "expected": 3.0} for r in pw.row_id]
+    preds += [{"kind": "falseinfo", "id": f, "score": 1, "expected": 1.0} for f in fi.false_id[:-2]]
+    with pytest.raises(ValueError, match="거짓 정보 응답 2개"):
+        evaluate(pd.DataFrame(preds), pw, plan, n_boot=2)

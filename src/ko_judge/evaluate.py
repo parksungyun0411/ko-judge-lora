@@ -124,7 +124,7 @@ def evaluate(
     p = preds[preds.kind == "pointwise"].set_index("id")
     missing = set(pw.row_id) - set(p.index)
     if missing:
-        raise ValueError(f"예측이 없는 pointwise 행 {len(missing)}개 — 모든 fold를 돌려야 한다")
+        raise ValueError(f"예측이 없는 pointwise 행 {len(missing)}개. 모든 fold를 돌려야 한다")
     df = pw.copy()
     df["score"] = df.row_id.map(p["score"]).astype(float)
     # 점수만 모드(LoRA)는 점수 분포의 기댓값도 있다. 생성형(제로샷)은 None
@@ -140,6 +140,9 @@ def evaluate(
     if only_fold is not None:
         fi = fi[fi.instruction.map(plan.fold_of_instruction) == only_fold]
     f = preds[preds.kind == "falseinfo"].set_index("id")
+    missing = set(fi.false_id) - set(f.index)
+    if missing:
+        raise ValueError(f"예측이 없는 거짓 정보 응답 {len(missing)}개. 모든 fold를 돌려야 한다")
     f = f.assign(
         score=f["score"].astype(float),
         expected=f["expected"].astype(float) if "expected" in f else np.nan,
@@ -224,7 +227,7 @@ def main() -> None:
     else:
         results = [json.loads((METRICS_DIR / f"{t}.json").read_text()) for t in args.tags]
         if len(results) < 3:
-            print(f"주의: 시드 {len(results)}개 — 계획은 3개 이상")
+            print(f"주의: 시드 {len(results)}개. 계획은 3개 이상")
         out = {"group": args.group, "tags": args.tags, "seeds": summarize_seeds(results)}
         (METRICS_DIR / f"{args.group}.json").write_text(
             json.dumps(out, ensure_ascii=False, indent=2) + "\n"

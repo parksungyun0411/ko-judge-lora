@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,13 +76,20 @@ def check_hash(path: Path, expected: str) -> None:
 
 
 def download(data_dir: Path = DATA_DIR) -> dict[str, Path]:
+    """해시가 맞는 파일은 그대로 두고, 없거나 다르면 임시 이름으로 받아 확인한 뒤 바꿔 넣는다."""
     data_dir.mkdir(parents=True, exist_ok=True)
     out = {}
     for key, src in SOURCES.items():
         path = data_dir / src.name
-        if not path.exists():
-            urllib.request.urlretrieve(src.url, path)
-        check_hash(path, src.sha256)
+        if not path.exists() or sha256_file(path) != src.sha256:
+            part = path.with_name(path.name + ".part")
+            try:
+                with urllib.request.urlopen(src.url, timeout=60) as r, part.open("wb") as f:
+                    shutil.copyfileobj(r, f)
+                check_hash(part, src.sha256)
+                part.replace(path)
+            finally:
+                part.unlink(missing_ok=True)
         out[key] = path
     return out
 
@@ -89,7 +97,8 @@ def download(data_dir: Path = DATA_DIR) -> dict[str, Path]:
 def load(key: str, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     path = data_dir / SOURCES[key].name
     if not path.exists():
-        raise FileNotFoundError(f"{path} 없음 — `make data`로 먼저 내려받는다")
+        raise FileNotFoundError(f"{path} 없음. `make data`로 먼저 내려받는다")
+    check_hash(path, SOURCES[key].sha256)  # 받다 끊긴 파일도 CSV로는 읽혀 행이 줄어든 채 넘어간다
     df = pd.read_csv(path)
     if key in {"pointwise_false", "pairwise_false"}:
         col = "type" if "type" in df.columns else "position"

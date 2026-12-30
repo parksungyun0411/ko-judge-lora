@@ -18,7 +18,7 @@ def test_usd_per_million_hand_computed():
 def test_all_pending(tmp_path):
     md = render_markdown(build_rows(CFG, tmp_path, 0.5), None, "")
     assert md.count(PENDING) >= 10
-    assert next(x for x in md.splitlines() if x.startswith("| B")).endswith("| — | — | — |")
+    assert next(x for x in md.splitlines() if x.startswith("| B")).endswith("| - | - | - |")
 
 
 def test_single_and_seed_files(tmp_path):
@@ -42,6 +42,17 @@ def test_single_and_seed_files(tmp_path):
     assert "| A | 0.5000 | 0.250 | 0.800 | 측정 전 | 0.100 | 2.00 | 1500 | 100.00 |" in md
     assert "| B | 0.5000 (0.4000~0.6000, n=3) | 측정 전 |" in md
     assert metric_value(None, ("x",), ".2f") == PENDING
+
+
+def test_failed_load_test_is_not_a_normal_row(tmp_path):
+    """요청이 실패한 부하 시험의 처리량·비용은 표에 넣지 않고 실패 수를 적는다."""
+    (tmp_path / "throughput").mkdir()
+    (tmp_path / "throughput" / "a.json").write_text(
+        json.dumps({"completed": 30, "errors": 10, "items_per_s": 2.0, "latency_p95_s": 1.5})
+    )
+    md = render_markdown(build_rows(CFG, tmp_path, 0.72), 0.72, "g")
+    row = next(x for x in md.splitlines() if x.startswith("| A"))
+    assert row.endswith("| 실패 10/40건 | 실패 10/40건 | 실패 10/40건 |")
 
 
 def test_not_run_rows_show_reason(tmp_path):

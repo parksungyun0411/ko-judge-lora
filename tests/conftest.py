@@ -7,7 +7,7 @@ import pytest
 from ko_judge import data as kd
 
 HAS_DATA = all((kd.DATA_DIR / s.name).exists() for s in kd.SOURCES.values())
-needs_data = pytest.mark.skipif(not HAS_DATA, reason="data/kudge 없음 — make data")
+needs_data = pytest.mark.skipif(not HAS_DATA, reason="data/kudge 없음. make data")
 
 
 def synthetic_pointwise(n_instr: int = 20, n_models: int = 12, seed: int = 0) -> pd.DataFrame:

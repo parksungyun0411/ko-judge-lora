@@ -103,7 +103,10 @@ def main() -> None:
         json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     )
     p95_ms = result["latency_p95_s"] * 1000
-    print(f"{args.tag}: {result['items_per_s']:.2f} items/s, p95 {p95_ms:.0f} ms")
+    print(
+        f"{args.tag}: {result['items_per_s']:.2f} items/s, p95 {p95_ms:.0f} ms, "
+        f"실패 {result['errors']}건"
+    )
 
 
 if __name__ == "__main__":

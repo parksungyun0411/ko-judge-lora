@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-command -v nvidia-smi >/dev/null || { echo "nvidia-smi 없음 — GPU 서버에서 실행한다" >&2; exit 1; }
+command -v nvidia-smi >/dev/null || { echo "nvidia-smi 없음. GPU 서버에서 실행한다" >&2; exit 1; }
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 
 if ! command -v uv >/dev/null; then

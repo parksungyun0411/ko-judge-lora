@@ -14,6 +14,6 @@ train:
   grad_accum: 8
   warmup_ratio: 0.05
   lr_scheduler: cosine
-  max_length: 8192    # 최대 프롬프트 6,874토큰(Qwen3) — 자르지 않는다
+  max_length: 8192    # 최대 프롬프트 6,874토큰(Qwen3). 자르지 않는다
   gradient_checkpointing: true
   bf16: true
