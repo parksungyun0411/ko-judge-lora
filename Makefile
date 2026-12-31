@@ -32,9 +32,13 @@ LORA_MODULES = $(foreach s,$(SEEDS),$(foreach f,$(FOLDS),$(MODEL)-f$(f)-s$(s)=$(
         eval-lora eval-seeds-fold0 merge-quant eval-merged eval-awq report checks
 
 help:
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
-# ── 로컬 ────────────────────────────────────────────────
+# setup-dev 환경에 없는 패키지를 쓰는 대상이 먼저 부른다. 하나라도 없으면 설치 명령을 알리고 멈춘다
+need = @$(PY) -c 'import sys; from importlib.util import find_spec; sys.exit(not all(map(find_spec, sys.argv[1:])))' $(1) \
+	  || { echo "$(PY)에 $(1) 중 없는 패키지가 있다. 설치: uv pip install --python $(PY) -c requirements/train.txt $(1)" >&2; exit 1; }
+
+# ── 로컬: setup-dev가 만든 .venv에서 돈다 ─────────────────
 setup-dev: ## 로컬 개발 환경 (.venv, Python 3.12)
 	uv venv --python 3.12 .venv
 	uv pip install --python .venv -e ".[dev]"
@@ -46,7 +50,8 @@ lint: ## ruff
 	$(PY) -m ruff check .
 	$(PY) -m ruff format --check .
 
-smoke: ## 작은 랜덤 모델로 학습→병합→점수 경로 확인 (CPU)
+smoke: ## 작은 랜덤 모델로 학습→병합→점수 경로 확인 (CPU. torch·trl·peft가 더 필요)
+	$(call need,torch trl peft)
 	$(PY) -m pytest -q -m smoke
 
 data: ## KUDGE 내려받기 (고정 커밋, sha256 확인) → data/kudge/
@@ -55,10 +60,11 @@ data: ## KUDGE 내려받기 (고정 커밋, sha256 확인) → data/kudge/
 profile: ## 데이터 프로파일 → reports/dataset_profile.{md,json}
 	$(PY) -m ko_judge.profile
 
-budget: ## GPU 시간 추정 (토큰 수는 실측, 속도는 가정) → reports/gpu_budget.{md,json}
+budget: ## GPU 시간 추정 (토큰 수는 실측, 속도는 가정. transformers·jinja2가 더 필요) → reports/gpu_budget.{md,json}
+	$(call need,transformers jinja2)
 	$(PY) -m ko_judge.budget
 
-# ── GPU ────────────────────────────────────────────────
+# ── GPU: setup-gpu가 만든 .venv-train(학습·병합·양자화), .venv-serve(서빙·판정)에서 돈다 ──
 setup-gpu: ## GPU 서버 환경 (.venv-train, .venv-serve) + 데이터
 	bash scripts/runpod_bootstrap.sh
 
@@ -123,6 +129,7 @@ eval-awq: ## AWQ 4bit를 fold별로 서빙해 판정, fold 0에서 부하 측정
 	done
 	$(PY) -m ko_judge.evaluate run --tag lora_$(MODEL)_awq_s0
 
+# ── 결과 표: GPU 없이 로컬 환경에서 돈다 ─────────────────
 report: ## reports/RESULTS.md 생성 (GPU_USD_PER_HOUR=값 GPU_NAME=이름 PRICE_NOTE=요금 근거)
 	$(PY) -m ko_judge.cost --gpu-name "$(GPU_NAME)" --price-note "$(PRICE_NOTE)" \
 	  $(if $(GPU_USD_PER_HOUR),--gpu-usd-per-hour $(GPU_USD_PER_HOUR),)

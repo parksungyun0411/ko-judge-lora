@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # vLLM 서버를 띄우고, 준비되면 명령을 실행한 뒤 서버를 내린다.
 #   scripts/with_vllm.sh <모델 경로 또는 HF ID> <서빙 이름> [vllm 추가 인자...] -- <명령...>
-# 예: scripts/with_vllm.sh outputs/awq/qwen3-4b qwen3-4b-awq -- make loadtest ...
+# 예: scripts/with_vllm.sh outputs/awq/qwen3-4b/fold0_seed0 qwen3-4b-awq-f0 -- \
+#       .venv-serve/bin/python -m ko_judge.loadtest --served qwen3-4b-awq-f0 --tag lora_qwen3-4b_awq
 set -euo pipefail
 
 MODEL="$1"; NAME="$2"; shift 2
