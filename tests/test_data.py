@@ -66,6 +66,28 @@ def test_truncated_file_is_not_loaded_and_is_replaced(flaky_source):
     assert len(kd.load("x", data_dir)) == 249
 
 
+def test_load_cleans_labels_and_numbers_rows(tmp_path, monkeypatch):
+    tables = {
+        "pointwise": "type,v\nx\x08,7\ny,8\n",
+        "pointwise_false": "type,v\nwo\x08rd,1\n",
+        "pairwise_false": "position,v\nA\x08,1\n",
+    }
+    sources = {}
+    for key, text in tables.items():
+        path = tmp_path / f"{key}.csv"
+        path.write_text(text)
+        sources[key] = kd.Source(path.name, "", kd.sha256_file(path))
+    monkeypatch.setattr(kd, "SOURCES", sources)
+    # 백스페이스 문자는 거짓 정보 두 파일의 라벨에서만 지운다
+    assert kd.load("pointwise_false", tmp_path)["type"].tolist() == ["word"]
+    assert kd.load("pairwise_false", tmp_path)["position"].tolist() == ["A"]
+    pw = kd.load_pointwise(tmp_path)
+    assert pw.columns[0] == "row_id" and pw.row_id.tolist() == [0, 1]
+    assert pw["type"].tolist() == ["x\x08", "y"]
+    with pytest.raises(FileNotFoundError, match="make data"):
+        kd.load("pointwise", tmp_path / "none")
+
+
 def test_sources_are_pinned():
     for s in kd.SOURCES.values():
         assert len(s.sha256) == 64

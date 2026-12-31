@@ -11,6 +11,8 @@ from ko_judge.parsing import argmax_score, expected_score, extract_result, score
         ("Feedback: 좋다 [RESULT] 4", 4),
         ("[RESULT]3", 3),
         ("[RESULT] 2 ... 다시 보니 [RESULT] 5", 5),  # 논문 코드처럼 마지막 것
+        ("[RESULT] 1", 1),
+        ("[RESULT] 4.5", 4),  # 논문 규칙 그대로 한 자리만 읽는다
         ("[RESULT] 6", None),
         ("[RESULT] 0", None),
         ("점수: 4", None),

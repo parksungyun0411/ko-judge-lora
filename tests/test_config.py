@@ -1,9 +1,18 @@
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 import yaml
 
-from ko_judge.config import MODELS_YAML, ConfigError, load_models, load_train_config
+from ko_judge.config import (
+    MODELS_YAML,
+    ConfigError,
+    LoraSection,
+    TrainSection,
+    load_models,
+    load_train_config,
+)
 
 CONFIGS = sorted((Path(__file__).parents[1] / "configs").rglob("lora_*.yaml"))
 
@@ -19,6 +28,17 @@ def test_shipped_configs_validate(path):
     cfg = load_train_config(path)
     assert path.stem == f"lora_{cfg.model}"
     assert cfg.train.max_length >= 6874  # 가장 긴 프롬프트(Qwen3 토큰)도 자르지 않는다
+    # 설정 파일에서 줄을 빠뜨려도 같은 값으로 학습한다. 정밀도만 파일이 정한다
+    precision = {"bf16": cfg.train.bf16, "fp16": cfg.train.fp16}
+    assert cfg.lora == LoraSection() and cfg.train == TrainSection(**precision)
+
+
+def test_published_runs_used_shipped_config():
+    want = asdict(load_train_config("configs/t4/lora_kanana-1.5-2.1b.yaml"))
+    runs = sorted(Path("outputs/lora").glob("*/fold*_seed*/train_summary.json"))
+    assert len(runs) == 15
+    for path in runs:
+        assert json.loads(path.read_text())["config"] == want, path
 
 
 @pytest.mark.parametrize(
@@ -32,6 +52,18 @@ def test_shipped_configs_validate(path):
         ({"model": "qwen3-4b", "train": {"max_length": 1024}}, "max_length"),
         ({"model": "qwen3-4b", "train": {"learning_rate": 0.5}}, "learning_rate"),
         ({"model": "qwen3-4b", "train": {"fp16": True}}, "함께 켤 수 없다"),  # bf16 기본값과 충돌
+        ({}, "model 키"),
+        ({"model": "qwen3-4b", "epochs": 1}, "알 수 없는 키"),
+        ({"model": "qwen3-4b", "lora": {"alpha": 0}}, "양수"),
+        ({"model": "qwen3-4b", "lora": {"dropout": -0.1}}, "dropout"),
+        ({"model": "qwen3-4b", "lora": {"dropout": 1.0}}, "dropout"),
+        ({"model": "qwen3-4b", "train": {"learning_rate": 0.0}}, "learning_rate"),
+        ({"model": "qwen3-4b", "train": {"learning_rate": 0.01}}, "learning_rate"),
+        ({"model": "qwen3-4b", "train": {"epochs": 0}}, "epochs"),
+        ({"model": "qwen3-4b", "train": {"per_device_batch_size": 0}}, "epochs"),
+        ({"model": "qwen3-4b", "train": {"grad_accum": 0}}, "epochs"),
+        ({"model": "qwen3-4b", "train": {"warmup_ratio": -0.1}}, "warmup"),
+        ({"model": "qwen3-4b", "train": {"warmup_ratio": 1.0}}, "warmup"),
     ],
 )
 def test_invalid_configs(tmp_path, doc, match):
@@ -39,6 +71,22 @@ def test_invalid_configs(tmp_path, doc, match):
     p.write_text(yaml.safe_dump(doc))
     with pytest.raises(ConfigError, match=match):
         load_train_config(p)
+
+
+def test_empty_config_file(tmp_path):
+    (tmp_path / "empty.yaml").write_text("# 빈 파일\n")
+    with pytest.raises(ConfigError, match="model 키가 필요"):
+        load_train_config(tmp_path / "empty.yaml")
+
+
+def test_smallest_allowed_values(tmp_path):
+    lora = {"r": 1, "alpha": 1, "dropout": 0.0}
+    train = {"epochs": 0.5, "per_device_batch_size": 1, "grad_accum": 1, "warmup_ratio": 0.0}
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump({"model": "qwen3-4b", "lora": lora, "train": train}))
+    cfg = load_train_config(p)
+    assert {k: getattr(cfg.lora, k) for k in lora} == lora
+    assert {k: getattr(cfg.train, k) for k in train} == train
 
 
 def test_rejects_unpinned_or_non_permissive(tmp_path):
@@ -58,9 +106,7 @@ def _cfg(tmp_path, model, max_length):
 
 
 def test_max_length_must_cover_longest_prompt_plus_answer(tmp_path):
-    from ko_judge.config import ANSWER_TOKEN_MARGIN
-
-    need = 6874 + ANSWER_TOKEN_MARGIN  # Qwen3-4B 최장 프롬프트(reports/gpu_budget.json)
+    need = 6874 + 8  # Qwen3-4B 최장 프롬프트(reports/gpu_budget.json)
     load_train_config(_cfg(tmp_path, "qwen3-4b", need))
     with pytest.raises(ConfigError, match="가장 긴 프롬프트 6874"):
         load_train_config(_cfg(tmp_path, "qwen3-4b", need - 1))
@@ -70,7 +116,7 @@ def test_max_length_must_cover_longest_prompt_plus_answer(tmp_path):
 
 
 def test_default_max_length_is_safe_for_all_models(tmp_path):
-    from ko_judge.config import ANSWER_TOKEN_MARGIN, TrainSection
+    from ko_judge.config import ANSWER_TOKEN_MARGIN
 
     for m in load_models().values():
         assert TrainSection().max_length >= m.max_prompt_tokens + ANSWER_TOKEN_MARGIN

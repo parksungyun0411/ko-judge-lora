@@ -47,6 +47,10 @@ def test_oracle_end_to_end(setup):
     fold0 = run_fold(backend, "score", pw, fi, plan, 0, seed=0)
     n_test = int(plan.test_mask(pw, 0).sum())
     assert sum(r["kind"] == "pointwise" for r in fold0) == n_test
+    # 거짓 정보 문항도 그 fold의 질문에 붙은 것만 묻는다. 다른 fold의 모델은 그 질문을 학습에서 봤다
+    asked = [r["id"] for r in fold0 if r["kind"] == "falseinfo"]
+    in_fold = fi.instruction.map(plan.fold_of_instruction) == 0
+    assert asked == fi.false_id[in_fold].tolist() and 0 < len(asked) < len(fi)
 
     # 전체 fold를 돌리는 대신 정답으로 바로 만든 예측(속도)
     preds = [
@@ -76,6 +80,15 @@ def test_missing_rows_rejected(setup):
         evaluate(
             pd.DataFrame([{"kind": "pointwise", "id": 0, "score": 1, "expected": 1.0}]), pw, plan
         )
+
+
+def test_partly_missing_pointwise_rows_rejected(setup):
+    """거짓 정보 응답은 다 있고 pointwise 행만 일부 빠진 경우."""
+    pw, plan, fi = setup
+    preds = [{"kind": "pointwise", "id": r, "score": 3, "expected": 3.0} for r in pw.row_id[3:]]
+    preds += [{"kind": "falseinfo", "id": f, "score": 1, "expected": 1.0} for f in fi.false_id]
+    with pytest.raises(ValueError, match="pointwise 행 3개"):
+        evaluate(pd.DataFrame(preds), pw, plan, n_boot=2)
 
 
 def test_only_fold_uses_that_fold_only(setup):
